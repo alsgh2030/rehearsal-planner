@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { apiRequest } from '../../lib/apiClient.js'
 
 const eveningSlots = [
@@ -90,6 +91,8 @@ export default function MainPage() {
     <main className="mx-auto max-w-2xl px-6 py-10">
       <h1 className="text-3xl font-bold">합주 일정 조율기</h1>
       <p className="mt-2 text-slate-700">날짜를 정하고 멤버별로 가능한 저녁 시간을 체크하세요. 모든 시간은 한국 시간입니다.</p>
+
+      <Link to="/rehearsals/new" className="mt-4 inline-block rounded border px-3 py-2">공유할 합주 일정 만들기</Link>
 
       <form onSubmit={recommend} className="mt-6">
         <fieldset disabled={loading} className="space-y-4">
