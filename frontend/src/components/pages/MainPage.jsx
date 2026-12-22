@@ -1,10 +1,21 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import Swal from 'sweetalert2'
 import { apiRequest } from '../../lib/apiClient.js'
 
-const eveningSlots = [
+const timeSlots = [
+  '09:00', '09:30', '10:00', '10:30', '11:00', '11:30',
+  '12:00', '12:30', '13:00', '13:30', '14:00', '14:30',
+  '15:00', '15:30', '16:00', '16:30', '17:00', '17:30',
   '18:00', '18:30', '19:00', '19:30', '20:00', '20:30',
   '21:00', '21:30', '22:00', '22:30', '23:00', '23:30',
+]
+
+// 각 묶음은 화면에서만 나누고, 실제로는 멤버별 선택 시간을 그대로 저장합니다.
+const timeGroups = [
+  { title: '오전', slots: timeSlots.filter(time => time < '12:00') },
+  { title: '오후', slots: timeSlots.filter(time => time >= '12:00' && time < '18:00') },
+  { title: '저녁', slots: timeSlots.filter(time => time >= '18:00') },
 ]
 
 function formatSlot(start, end) {
@@ -12,7 +23,7 @@ function formatSlot(start, end) {
   const endTime = end.slice(11, 16)
   // 마지막 칸이 자정을 넘으면 종료 시각을 그날의 00:00으로 오해하지 않게 표시합니다.
   const nextDay = start.slice(0, 10) !== end.slice(0, 10)
-  return startTime + '–' + (nextDay ? '다음 날 ' : '') + endTime
+  return startTime + '-' + (nextDay ? '다음 날 ' : '') + endTime
 }
 
 export default function MainPage() {
@@ -25,12 +36,10 @@ export default function MainPage() {
   ])
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState(null)
-  const [error, setError] = useState('')
 
   function clearResult() {
     // 입력을 수정하면 이전 조건으로 만든 추천 결과를 더 이상 보여주지 않습니다.
     setResult(null)
-    setError('')
   }
 
   function updateMember(id, change) {
@@ -56,9 +65,50 @@ export default function MainPage() {
     })
   }
 
+  function toggleGroup(id, slots) {
+    updateMember(id, member => {
+      const allSelected = slots.every(time => member.times.includes(time))
+      // 이 그룹의 시간만 먼저 분리하여 다른 시간대의 선택은 그대로 둡니다.
+      const otherTimes = member.times.filter(time => !slots.includes(time))
+      const times = allSelected ? otherTimes : [...otherTimes, ...slots]
+      return { ...member, times }
+    })
+  }
+
   async function recommend(event) {
     event.preventDefault()
+    if (loading || Swal.isVisible()) return
+    const form = event.currentTarget
     clearResult()
+
+    // 브라우저 기본 필수 입력 안내 대신 SweetAlert2로 안내합니다.
+    if (!date) {
+      await Swal.fire({
+        icon: 'warning',
+        title: '합주 날짜를 선택해 주세요.',
+        confirmButtonText: '확인',
+        confirmButtonColor: '#2563eb',
+        returnFocus: false,
+      })
+      form.elements.namedItem('date')?.focus()
+      return
+    }
+
+    const emptyMemberIndex = members.findIndex(member => !member.name.trim())
+    if (emptyMemberIndex !== -1) {
+      await Swal.fire({
+        icon: 'warning',
+        title: '멤버 이름을 입력해 주세요.',
+        text: `멤버 ${emptyMemberIndex + 1}의 이름이 비어 있어요.`,
+        confirmButtonText: '확인',
+        confirmButtonColor: '#2563eb',
+        returnFocus: false,
+      })
+      form.elements.namedItem(`member-${members[emptyMemberIndex].id}`)?.focus()
+      return
+    }
+
+    // 필수 입력이 모두 맞을 때만 서버에 추천을 요청합니다.
     setLoading(true)
 
     const payload = {
@@ -81,7 +131,13 @@ export default function MainPage() {
       const message = requestError instanceof TypeError || requestError.name === 'TimeoutError'
         ? 'FastAPI 연결을 확인해 주세요.'
         : requestError.message
-      setError(message)
+      Swal.fire({
+        icon: 'error',
+        title: '합주 시간 추천 실패',
+        text: message,
+        confirmButtonText: '확인',
+        confirmButtonColor: '#2563eb',
+      })
     } finally {
       setLoading(false)
     }
@@ -90,20 +146,21 @@ export default function MainPage() {
   return (
     <main className="mx-auto max-w-2xl px-6 py-10">
       <h1 className="text-3xl font-bold">합주 일정 조율기</h1>
-      <p className="mt-2 text-slate-700">날짜를 정하고 멤버별로 가능한 저녁 시간을 체크하세요. 모든 시간은 한국 시간입니다.</p>
+      <p className="mt-2 text-slate-700">날짜를 정하고 멤버별로 가능한 시간을 체크하세요. 모든 시간은 한국 시간입니다.</p>
 
       <Link to="/rehearsals/new" className="mt-4 inline-block rounded border px-3 py-2">공유할 합주 일정 만들기</Link>
 
-      <form onSubmit={recommend} className="mt-6">
+      <form noValidate onSubmit={recommend} className="mt-6">
         <fieldset disabled={loading} className="space-y-4">
           <div className="flex flex-wrap gap-4">
             <label className="grid gap-1">합주 날짜
-              <input required type="date" value={date} className="rounded border p-2"
+              <input required name="date" type="date" value={date} className="rounded border p-2"
                 onChange={event => { setDate(event.target.value); clearResult() }} />
             </label>
             <label className="grid gap-1">합주 길이
               <select value={duration} className="rounded border p-2"
                 onChange={event => { setDuration(Number(event.target.value)); clearResult() }}>
+                <option value={1}>30분</option>
                 <option value={2}>60분</option>
                 <option value={3}>90분</option>
                 <option value={4}>120분</option>
@@ -116,19 +173,41 @@ export default function MainPage() {
               <legend className="px-1">멤버 {index + 1}</legend>
               <div className="mb-3 flex flex-wrap items-end gap-2">
                 <label className="grid gap-1">이름
-                  <input required maxLength={40} value={member.name} className="rounded border px-2 py-1"
+                  <input required name={`member-${member.id}`} maxLength={40} value={member.name} className="rounded border px-2 py-1"
                     onChange={event => updateMember(member.id, current => ({ ...current, name: event.target.value }))} />
                 </label>
                 {members.length > 1 && <button type="button" className="rounded border px-2 py-1"
                   onClick={() => { setMembers(previous => previous.filter(item => item.id !== member.id)); clearResult() }}>삭제</button>}
               </div>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-                {eveningSlots.map(time => (
-                  <label key={time} className="flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-sm">
-                    <input type="checkbox" checked={member.times.includes(time)} onChange={() => toggleTime(member.id, time)} />
-                    {time}
-                  </label>
-                ))}
+              <p className="mb-3 text-sm text-slate-600">선택한 시간: {member.times.length}칸</p>
+              <div className="space-y-3">
+                {timeGroups.map(group => {
+                  const allSelected = group.slots.every(time => member.times.includes(time))
+                  return (
+                    <fieldset key={group.title} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                      <legend className="px-1 text-sm font-semibold">{group.title}</legend>
+                      <div className="mb-2 flex items-center justify-end">
+                        <button type="button" className="rounded px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
+                          onClick={() => toggleGroup(member.id, group.slots)}
+                          aria-label={`멤버 ${index + 1} ${group.title} ${allSelected ? '전체 해제' : '전체 선택'}`}>
+                          {allSelected ? '전체 해제' : '전체 선택'}
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                        {group.slots.map(time => (
+                          <label key={time} className="cursor-pointer">
+                            {/* 실제 체크박스는 유지하고, 선택 여부에 따라 시간 버튼의 색만 바꿉니다. */}
+                            <input type="checkbox" className="peer sr-only" checked={member.times.includes(time)}
+                              onChange={() => toggleTime(member.id, time)} />
+                            <span className="block rounded border border-slate-300 bg-white px-1 py-2 text-center text-sm text-slate-700 peer-checked:border-blue-700 peer-checked:bg-blue-700 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 peer-focus-visible:ring-offset-2">
+                              {time}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )
+                })}
               </div>
             </fieldset>
           ))}
@@ -142,7 +221,6 @@ export default function MainPage() {
         </fieldset>
       </form>
 
-      {error && <p role="alert" className="mt-4 text-red-700">{error}</p>}
       {result && (
         <section aria-live="polite" className="mt-6">
           <h2 className="text-xl font-semibold">추천 시간</h2>
