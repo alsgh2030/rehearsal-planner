@@ -43,7 +43,7 @@ function SessionDetail({ id }) {
       {!session && !error && <p role="status" className="mt-4">일정 불러오는 중…</p>}
       {session && (
         <>
-          <h1 className="mt-3 break-words text-3xl font-bold">{session.title}</h1>
+          <h1 className="mt-3 wrap-break-word text-3xl font-bold">{session.title}</h1>
           <p className="mt-3">{session.date} · {formatMinute(session.start_minute)} ~ {formatMinute(session.end_minute)} (KST)</p>
           <p className="mt-1">합주 길이: {session.duration_slots * 30}분</p>
           <label className="mt-6 grid gap-1">일정 링크
