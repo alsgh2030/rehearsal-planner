@@ -45,11 +45,34 @@ backend/main.py: GET /api/health는 {"status":"ok"}를 반환합니다. 포트�
 2. 제목, 날짜, 후보 시간 범위, 합주 길이를 정하고 저장합니다.
 3. 일정 링크를 새 탭에서 열면 같은 일정이 표시됩니다. 로컬 주소는 다른 기기에서 열 수 없으므로 실제 공유는 배포 이후에 가능합니다.
 
-FastAPI가 `POST /api/rehearsals/sessions`로 일정을 만들어 SQLite 파일에 저장하고, `GET /api/rehearsals/sessions/{id}`로 조회합니다. DB 파일은 Git에 올리지 않습니다. 현재 링크에는 제목과 일정만 표시되므로 개인정보를 제목에 넣지 마세요.
+FastAPI가 `POST /api/rehearsals/sessions`로 일정을 만들어 MySQL의 sessions 테이블에 저장하고, `GET /api/rehearsals/sessions/{id}`로 조회합니다. DB 접속 정보는 Git에 올리지 않습니다. 현재 링크에는 제목과 일정만 표시되므로 개인정보를 제목에 넣지 마세요.
+
+## MySQL 연결 준비
+
+1. MySQL Workbench에서 로컬 MySQL에 연결하고 아래 SQL을 실행합니다.
+
+```sql
+CREATE DATABASE IF NOT EXISTS rehearsal_planner CHARACTER SET utf8mb4;
+```
+
+2. `backend/.env.example`을 `backend/.env`로 복사한 뒤 계정과 비밀번호를 입력합니다. `.env`는 Git에서 제외됩니다.
+3. 백엔드 폴더에서 Conda `fastapi`를 활성화하고 실행합니다.
+
+```powershell
+python -m pip install -r requirements.txt
+python init_db.py
+```
+
+기존 SQLite 일정이 있으면 `python init_db.py --import-sqlite`로 ID를 유지한 채 복사할 수 있습니다. 원본 파일은 변경하지 않고 중복 ID를 덮어쓰지 않습니다.
+
+- `backend/database.py`: DB 연결과 요청별 세션 관리.
+- `backend/models.py`: `sessions` 테이블 ORM 모델.
+- `backend/sessions.py`: 일정 생성·조회 API (기존 응답 형식 유지).
+- `backend/init_db.py`: 테이블 생성 및 선택적 과거 데이터 복사.
 
 ## 첫 MVP의 범위
 
-- 화면에서는 한 날짜의 18:00~23:30 시작 칸을 선택합니다. 마지막 칸은 다음 날 00:00에 끝납니다.
+- 화면에서는 한 날짜의 00:00~23:30 시작 칸을 선택합니다. 마지막 칸은 다음 날 00:00에 끝납니다.
 - 전원 가능이 먼저 표시되고, 동률이면 이른 후보가 먼저 표시됩니다. 멤버 명단은 입력 순서를 유지합니다.
 - 공유할 일정 정보는 저장하지만, 링크에서 각 멤버의 응답을 받거나 추천 결과를 저장하는 기능은 아직 없습니다. 로그인과 배포는 포함하지 않습니다.
 - API 테스트를 추가하려면 backend에서 `python -m pip install -r requirements-dev.txt`를 한 번 실행합니다.

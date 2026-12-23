@@ -1,2 +1,5 @@
 fastapi
 uvicorn
+SQLAlchemy==2.0.32
+PyMySQL==1.1.2
+python-dotenv==1.2.2

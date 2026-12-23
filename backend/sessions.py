@@ -1,14 +1,14 @@
-from contextlib import closing
 from datetime import date
-from pathlib import Path
-import sqlite3
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy.orm import Session
+
+from database import get_db
+from models import RehearsalSession
 
 router = APIRouter(prefix="/api/rehearsals/sessions", tags=["합주 일정"])
-
 
 class SessionInput(BaseModel):
     title: str = Field(max_length=80)
@@ -38,52 +38,27 @@ class SessionView(SessionInput):
     id: UUID
 
 
-def database_path():
-    # 실행 위치가 달라져도 같은 DB를 사용합니다. 테스트에서는 임시 DB로 교체합니다.
-    return Path(__file__).with_name("rehearsals.sqlite3")
-
-
-def connect(path):
-    db = sqlite3.connect(path)
-    db.row_factory = sqlite3.Row
-    return db
-
-
-def ensure_schema(db):
-    db.execute("""
-        CREATE TABLE IF NOT EXISTS sessions (
-            id TEXT PRIMARY KEY,
-            title TEXT NOT NULL,
-            date TEXT NOT NULL,
-            start_minute INTEGER NOT NULL,
-            end_minute INTEGER NOT NULL,
-            duration_slots INTEGER NOT NULL
-        )
-    """)
-
-
 @router.post("", response_model=SessionView, status_code=201)
-def create_session(body: SessionInput, path: Path = Depends(database_path)):
+def create_session(body: SessionInput, db: Session = Depends(get_db)):
     session_id = uuid4()
-    # 변경사항을 커밋하는 with db와 연결을 닫는 closing은 역할이 다릅니다.
-    with closing(connect(path)) as db, db:
-        ensure_schema(db)
-        db.execute(
-            "INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?)",
-            (str(session_id), body.title, body.date.isoformat(),
-             body.start_minute, body.end_minute, body.duration_slots),
-        )
+    # 입력값을 모델 객체로 변환하고 MySQL의 sessions 테이블에 저장합니다.
+    session = RehearsalSession(id=str(session_id), **body.model_dump())
+    db.add(session)
+    db.commit()
     return SessionView(id=session_id, **body.model_dump())
 
 
 @router.get("/{session_id}", response_model=SessionView)
-def read_session(session_id: UUID, path: Path = Depends(database_path)):
-    not_found = HTTPException(404, "이 합주 일정을 찾을 수 없어요.")
-    if not path.is_file():
-        raise not_found
-    with closing(connect(path)) as db, db:
-        ensure_schema(db)
-        row = db.execute("SELECT * FROM sessions WHERE id = ?", (str(session_id),)).fetchone()
-    if row is None:
-        raise not_found
-    return dict(row)
+def read_session(session_id: UUID, db: Session = Depends(get_db)):
+    # 공유 링크의 ID(기본 키)로 해당 일정 한 건을 찾습니다.
+    session = db.get(RehearsalSession, str(session_id))
+    if session is None:
+        raise HTTPException(404, "이 합주 일정을 찾을 수 없어요.")
+    return SessionView(
+        id=session_id,
+        title=session.title,
+        date=session.date,
+        start_minute=session.start_minute,
+        end_minute=session.end_minute,
+        duration_slots=session.duration_slots,
+    )

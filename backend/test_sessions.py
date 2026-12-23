@@ -1,12 +1,13 @@
-from pathlib import Path
-from tempfile import TemporaryDirectory
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 from unittest import TestCase
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
 from main import app
-from sessions import database_path
+from database import Base, get_db
 
 
 class SessionTests(TestCase):
@@ -17,10 +18,17 @@ class SessionTests(TestCase):
     }
 
     def setUp(self):
-        temporary = TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        app.dependency_overrides[database_path] = lambda: Path(temporary.name) / "test.sqlite3"
-        self.addCleanup(app.dependency_overrides.pop, database_path)
+        # 테스트는 별도 메모리 DB로 실행해 실제 MySQL 일정을 건드리지 않습니다.
+        engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        self.addCleanup(engine.dispose)
+        Base.metadata.create_all(engine)
+
+        def test_db():
+            with Session(engine) as db:
+                yield db
+
+        app.dependency_overrides[get_db] = test_db
+        self.addCleanup(app.dependency_overrides.pop, get_db)
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
 
@@ -41,7 +49,6 @@ class SessionTests(TestCase):
         self.assertEqual(self.client.get(self.path + "/invalid-id").status_code, 422)
 
     def test_existing_empty_database_returns_not_found(self):
-        app.dependency_overrides[database_path]().touch()
         self.assertEqual(self.client.get(self.path + "/" + str(uuid4())).status_code, 404)
 
     def test_invalid_inputs(self):
