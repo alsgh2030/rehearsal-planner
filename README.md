@@ -47,6 +47,21 @@ backend/main.py: GET /api/health는 {"status":"ok"}를 반환합니다. 포트�
 
 FastAPI가 `POST /api/rehearsals/sessions`로 일정을 만들어 MySQL의 sessions 테이블에 저장하고, `GET /api/rehearsals/sessions/{id}`로 조회합니다. DB 접속 정보는 Git에 올리지 않습니다. 현재 링크에는 제목과 일정만 표시되므로 개인정보를 제목에 넣지 마세요.
 
+## 추천 시간으로 일정 만들기
+
+메인페이지에서 추천받은 시간 중 하나를 골라 일정 작성 화면으로 이어갈 수 있습니다.
+
+1. `MainPage.jsx`에서 날짜, 길이, 멤버 이름과 가능한 시간을 입력합니다.
+2. `recommend()`이 FastAPI `POST /api/rehearsals/recommendations`로 입력을 보냅니다. 백엔드의 `rank_slots()`는 한 명이 연속된 모든 칸에 참석할 때만 해당 후보의 참석자로 집계합니다.
+3. 추천 카드의 `onClick`에서 `setSelectedSlot(slot)`으로 선택한 후보를 기억합니다. 다른 카드 클릭 시 하나의 새 후보로 교체됩니다. 입력 조건을 바꾸면 이전 추천과 선택을 모두 지웁니다.
+4. **선택한 시간으로 일정 만들기** 버튼의 `createFromRecommendation()`은 `recommendationToDraft()`로 ISO 날짜·시각을 작성 폼 형식으로 변환하고, `navigate('/rehearsals/new', { state: { draft } })`로 전달합니다.
+5. `CreateSessionPage.jsx`는 `useLocation().state`를 읽어 날짜, 시작/종료 분, 길이를 자동으로 입력합니다. 제목은 직접 입력하며 날짜와 시간도 수정할 수 있습니다. 직접 일정을 만들면 기존 기본값을 사용합니다.
+6. 저장 시 `POST /api/rehearsals/sessions`가 MySQL에 저장하고 UUID를 응답합니다. `SessionPage.jsx`가 해당 UUID로 `GET /api/rehearsals/sessions/{id}`를 요청하여 저장된 일정과 공유 링크를 표시합니다.
+
+예: 23:30~다음 날 00:00 추천을 고르면 시작은 1410분, 종료는 1440분, 길이는 1칸(30분)으로 전달됩니다. 자정 00:00 시작은 0분으로 유지합니다.
+
+현재 추천에서의 참석자 목록은 표시만 하고 저장하지 않습니다. 세션별 멤버 응답 저장은 이후 기능입니다. 공유 링크를 다른 장치에서 열려면 배포가 필요합니다.
+
 ## MySQL 연결 준비
 
 1. MySQL Workbench에서 로컬 MySQL에 연결하고 아래 SQL을 실행합니다.

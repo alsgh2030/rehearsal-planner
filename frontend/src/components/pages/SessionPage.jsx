@@ -51,7 +51,6 @@ function SessionDetail({ id }) {
           </label>
           <button onClick={copyLink} className="mt-3 rounded border px-3 py-2">링크 복사</button>
           <p role="status" className="mt-1 text-sm">{copyStatus}</p>
-          <p className="mt-4 text-sm text-slate-700">지금은 일정 조회용입니다. 다른 기기에서 열려면 배포가 필요합니다.</p>
         </>
       )}
     </main>

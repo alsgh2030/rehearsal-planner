@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import Swal from 'sweetalert2'
 import { apiRequest } from '../../lib/apiClient.js'
+import { recommendationToDraft } from './RehearsalTime.js'
 
 const timeSlots = [
   '00:00', '00:30', '01:00', '01:30', '02:00', '02:30',
@@ -31,6 +32,7 @@ function formatSlot(start, end) {
 }
 
 export default function MainPage() {
+  const navigate = useNavigate()
   const nextId = useRef(3)
   const [date, setDate] = useState('')
   const [duration, setDuration] = useState(2)
@@ -40,10 +42,22 @@ export default function MainPage() {
   ])
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState(null)
+  // 추천 목록 중 현재 선택한 시간은 하나만 저장합니다.
+  const [selectedSlot, setSelectedSlot] = useState(null)
+
+  function createFromRecommendation() {
+    if (!selectedSlot) return
+    // 선택 객체는 API에서 받은 { start, end, attendees }입니다.
+    // 작성 폼은 시각 대신 분 단위를 쓰므로 변환한 다음 React Router state로 넘깁니다.
+    // 아직 저장하지 않습니다. 작성 페이지에서 이름을 입력하고 저장해야 DB에 기록됩니다.
+    navigate('/rehearsals/new', { state: { draft: recommendationToDraft(selectedSlot) } })
+  }
 
   function clearResult() {
-    // 입력을 수정하면 이전 조건으로 만든 추천 결과를 더 이상 보여주지 않습니다.
+    // 이름, 날짜, 합주 길이 또는 체크박스가 바뀌면 이전 추천은 더 이상 유효하지 않습니다.
+    // 결과와 카드 선택을 동시에 초기화해야 오래된 시간으로 세션을 만들지 않습니다.
     setResult(null)
+    setSelectedSlot(null)
   }
 
   function updateMember(id, change) {
@@ -150,7 +164,7 @@ export default function MainPage() {
   return (
     <main className="mx-auto max-w-2xl px-6 py-10">
       <h1 className="text-3xl font-bold">합주 일정 조율기</h1>
-      <p className="mt-2 text-slate-700">날짜를 정하고 멤버별로 가능한 시간을 체크하세요. 모든 시간은 한국 시간입니다.</p>
+      <p className="mt-2 text-slate-700">날짜를 정하고 멤버별로 가능한 시간을 체크하세요.</p>
 
       <Link to="/rehearsals/new" className="mt-4 inline-block rounded border px-3 py-2">공유할 합주 일정 만들기</Link>
 
@@ -229,15 +243,33 @@ export default function MainPage() {
         <section aria-live="polite" className="mt-6">
           <h2 className="text-xl font-semibold">추천 시간</h2>
           {result.recommendations.length === 0 && <p>선택한 길이를 끝까지 채울 수 있는 시간이 없어요.</p>}
-          <ul className="mt-2 space-y-2">
-            {result.recommendations.map(slot => (
-              <li key={slot.start} className="rounded border border-slate-200 p-3">
-                <strong>{formatSlot(slot.start, slot.end)}</strong>
-                {' · '}{slot.attendees.length === result.member_count ? '전원 가능' : slot.attendees.length + '/' + result.member_count + '명 가능'}
-                <p className="text-sm text-slate-700">{slot.attendees.join(', ')}</p>
-              </li>
-            ))}
+          {result.recommendations.length > 0 && (
+            <p className="mt-2 text-sm text-slate-600">일정으로 만들 추천 시간을 하나 선택하세요.</p>
+          )}
+          <ul className="mt-2 space-y-2" aria-label="추천 시간 선택 목록">
+            {result.recommendations.map(slot => {
+              // 추천 시작 시각은 결과마다 고유합니다. 선택한 카드만 강조합니다.
+              const isSelected = selectedSlot?.start === slot.start
+              return (
+                <li key={slot.start}>
+                  <button type="button" aria-pressed={isSelected}
+                    onClick={() => setSelectedSlot(slot)}
+                    className={`w-full rounded border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 ${isSelected ? 'border-blue-600 bg-blue-50' : 'border-slate-200 hover:bg-slate-50'}`}>
+                    <strong>{formatSlot(slot.start, slot.end)}</strong>
+                    {' · '}{slot.attendees.length === result.member_count ? '전원 가능' : slot.attendees.length + '/' + result.member_count + '명 가능'}
+                    {isSelected && <span className="ml-2 text-sm font-semibold text-blue-700">선택됨</span>}
+                    <span className="block text-sm text-slate-700">{slot.attendees.join(', ')}</span>
+                  </button>
+                </li>
+              )
+            })}
           </ul>
+          {result.recommendations.length > 0 && (
+            <button type="button" onClick={createFromRecommendation} disabled={!selectedSlot}
+              className="mt-4 rounded bg-blue-700 px-4 py-2 text-white disabled:cursor-not-allowed disabled:opacity-50">
+              선택한 시간으로 일정 만들기
+            </button>
+          )}
         </section>
       )}
     </main>
