@@ -4,6 +4,9 @@ import Swal from 'sweetalert2'
 import { apiRequest } from '../../lib/apiClient.js'
 
 const timeSlots = [
+  '00:00', '00:30', '01:00', '01:30', '02:00', '02:30',
+  '03:00', '03:30', '04:00', '04:30', '05:00', '05:30',
+  '06:00', '06:30', '07:00', '07:30', '08:00', '08:30',
   '09:00', '09:30', '10:00', '10:30', '11:00', '11:30',
   '12:00', '12:30', '13:00', '13:30', '14:00', '14:30',
   '15:00', '15:30', '16:00', '16:30', '17:00', '17:30',
@@ -13,7 +16,8 @@ const timeSlots = [
 
 // 각 묶음은 화면에서만 나누고, 실제로는 멤버별 선택 시간을 그대로 저장합니다.
 const timeGroups = [
-  { title: '오전', slots: timeSlots.filter(time => time < '12:00') },
+  { title: '새벽', slots: timeSlots.filter(time => time < '06:00') },
+  { title: '오전', slots: timeSlots.filter(time => time >= '06:00' && time < '12:00') },
   { title: '오후', slots: timeSlots.filter(time => time >= '12:00' && time < '18:00') },
   { title: '저녁', slots: timeSlots.filter(time => time >= '18:00') },
 ]
